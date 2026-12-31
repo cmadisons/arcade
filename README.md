@@ -19,6 +19,7 @@ home screen, where it gets its own app icon.
 
 | | |
 |---|---|
+| 🪄 Spell Academy | [Play](https://cmadisons.github.io/arcade/spell-academy/) |
 | 🏀 Hoop Shot | [Play](https://cmadisons.github.io/arcade/hoop-shot/) |
 | 🎮 All Minigames | [Play](https://cmadisons.github.io/minigames/) |
 | 🏝️ Sky Blocks | [Play](https://cmadisons.github.io/minigames/skyblocks.html) |

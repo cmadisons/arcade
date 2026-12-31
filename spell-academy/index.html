@@ -1,0 +1,794 @@
+<!doctype html>
+<!--
+  Spell Academy — a 3D magic-and-quests game. You are Fin.
+
+  How the code is laid out
+    1. SPELLS, PLACES, PEOPLE ... the lists that are easiest to change
+    2. Saving, sound
+    3. World .................... island, buildings, trees
+    4. Characters ............... Fin, the fox, townsfolk
+    5. Quests ................... the random quest maker
+    6. Magic, monsters, the Hush
+    7. Controls, screen text, main loop
+
+  three.min.js (in this folder) is the free three.js 3D library, MIT license.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Spell Academy</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fd0ee; }
+  body { font-family: ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", system-ui, sans-serif;
+         color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; display: block; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .panel { background: rgba(28,24,58,.82); border-radius: 14px; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud.off { display: none; }
+  #hud button { pointer-events: auto; }
+  #stats { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 12px; padding: 10px 14px; width: 190px; }
+  #hearts { font-size: 17px; letter-spacing: 1px; }
+  #manaBox { height: 9px; border-radius: 5px; background: #0006; margin: 7px 0; overflow: hidden; }
+  #mana { height: 100%; background: #62c8ff; }
+  #rank { font-size: 14px; font-weight: 650; }
+  #next { font-size: 12px; opacity: .85; margin-top: 2px; }
+  #quest { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 10px 16px;
+           text-align: center; max-width: min(430px, calc(100vw - 440px)); min-width: 220px; }
+  #qTitle { font-weight: 700; font-size: 16px; }
+  #qText { font-size: 14px; margin-top: 2px; }
+  #qWhere { font-size: 13px; color: #ffe08a; margin-top: 3px; }
+  #tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 8px; }
+  #tools button { border: 0; width: 46px; height: 46px; font-size: 21px; }
+  #bar { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+         display: flex; gap: 7px; align-items: flex-end; }
+  .sp { width: 58px; height: 62px; border: 3px solid transparent; padding: 3px 0 0; font-size: 23px; line-height: 1.1; position: relative; }
+  .sp small { display: block; font-size: 11px; font-weight: 650; }
+  .sp i { position: absolute; left: 5px; top: 1px; font: 700 10px system-ui; opacity: .7; }
+  .sp.on { border-color: #ffe08a; }
+  .sp.locked { opacity: .45; }
+  .sp.mixing { border-color: #ff9ff0; }
+  #active { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); font-size: 14px;
+            font-weight: 650; padding: 5px 12px; white-space: nowrap; }
+  #prompt { position: absolute; top: 60%; left: 50%; transform: translateX(-50%); border: 0; padding: 11px 18px; font-weight: 700; font-size: 16px; }
+  #toast { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); padding: 11px 20px; font-size: 18px;
+           font-weight: 700; text-align: center; opacity: 0; transition: opacity .25s; width: max-content; max-width: 86vw; }
+  #bossBox { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); padding: 9px 16px; width: 300px; text-align: center; font-weight: 700; }
+  #bossHp { height: 11px; border-radius: 6px; background: #c763ff; margin-top: 6px; }
+  #stick { position: absolute; left: 24px; bottom: 100px; width: 120px; height: 120px; border-radius: 50%; background: #1c183a66; display: none; }
+  #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: #ffffffc0; }
+  #touchBtns { position: absolute; right: 18px; bottom: 100px; display: none; gap: 12px; align-items: flex-end; }
+  #touchBtns button { border: 0; border-radius: 50%; width: 64px; height: 64px; font-size: 25px; }
+  #tCast { width: 84px !important; height: 84px !important; }
+  .touch #stick { display: block; } .touch #touchBtns { display: flex; } .touch .sp i { display: none; }
+  #dialog { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(620px, calc(100vw - 24px)); padding: 18px 20px; display: none; }
+  #dName { font-weight: 750; color: #ffe08a; font-size: 17px; }
+  #dText { font-size: 17px; line-height: 1.45; margin: 6px 0 14px; white-space: pre-line; }
+  #dBtns { display: flex; flex-wrap: wrap; gap: 9px; }
+  .big { border: 0; border-radius: 11px; padding: 11px 18px; background: #ffe08a; color: #2a2150; font-weight: 700; font-size: 16px; }
+  .big.alt { background: #ffffff2b; color: #fff; }
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; }
+  #title { display: flex; flex-direction: column; justify-content: flex-start; padding-top: 9vh; text-align: center; }
+  h1 { margin: 0; font-size: clamp(44px, 10vw, 92px); letter-spacing: -.03em; line-height: 1; color: #fff; text-shadow: 0 4px 0 #4b3a94, 0 10px 26px #1c183a88; }
+  #title p { font-size: 19px; font-weight: 650; text-shadow: 0 1px 6px #1c183a; margin: 14px 0 20px; }
+  #title .big { font-size: 21px; padding: 14px 34px; }
+  #keys { margin-top: auto; padding: 12px 18px; font-size: 15px; line-height: 1.6; }
+  #book { background: #1c183a99; }
+  #book > div { width: min(620px, 100%); max-height: 88vh; overflow: auto; padding: 20px 22px; touch-action: pan-y; background: #2a2150; }
+  #book h2 { margin: 0 0 6px; } #book h3 { margin: 16px 0 6px; font-size: 16px; color: #ffe08a; }
+  .row { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 4px 0; font-size: 15px; }
+  @media (max-width: 760px) {
+    #stats { width: 138px; padding: 8px 10px; } #hearts { font-size: 13px; letter-spacing: 0; }
+    #quest { top: 122px; max-width: 92vw; } #bossBox { top: 208px; } #toast { bottom: auto; top: 34%; }
+    .sp { width: 49px; height: 56px; font-size: 19px; } .sp small { font-size: 10px; } #bar { gap: 4px; }
+    #active { bottom: 80px; }
+  }
+</style>
+</head>
+<body>
+<div id="hud" class="off">
+  <div id="stats" class="panel"><div id="hearts"></div><div id="manaBox"><div id="mana"></div></div><div id="rank"></div><div id="next"></div></div>
+  <div id="quest" class="panel"><div id="qTitle"></div><div id="qText"></div><div id="qWhere"></div></div>
+  <div id="tools"><button id="bBook" class="panel" aria-label="Spellbook">📖</button><button id="bSound" class="panel" aria-label="Sound">🔊</button></div>
+  <div id="bossBox" class="panel" hidden><span id="bossTxt"></span><div id="bossHp"></div></div>
+  <div id="toast" class="panel" role="status"></div>
+  <button id="prompt" class="panel" hidden></button>
+  <div id="active" class="panel"></div>
+  <div id="bar"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="touchBtns"><button id="tJump" class="panel" aria-label="Jump">⬆️</button><button id="tCast" class="panel" aria-label="Cast spell">🪄</button></div>
+</div>
+<div id="dialog" class="panel"><div id="dName"></div><div id="dText"></div><div id="dBtns"></div></div>
+<div id="book" class="screen"><div class="panel"><div id="bookIn"></div><br><button class="big" id="bClose">Close</button></div></div>
+<div id="title" class="screen">
+  <h1>Spell Academy</h1>
+  <p>You are Fin, the newest student at a very magical school.</p>
+  <div><button class="big" id="bPlay">Play</button></div>
+  <div id="keys" class="panel"></div>
+</div>
+<script src="three.min.js"></script>
+<script>
+'use strict';
+/* ============ 1. LISTS YOU CAN CHANGE ============ */
+const SPELLS = {
+  spark: { name: 'Spark', icon: '✨', color: 0xffe14d, stars: 0, tip: 'Wakes up sleepy magic and opens rune cages.' },
+  fire:  { name: 'Fire',  icon: '🔥', color: 0xff7038, stars: 1, tip: 'Melts ice and keeps burning monsters.' },
+  ice:   { name: 'Ice',   icon: '❄️', color: 0x8fe6ff, stars: 3, tip: 'Puts out fires and freezes monsters.' },
+  wind:  { name: 'Wind',  icon: '🌪️', color: 0xc9ffe5, stars: 5, tip: 'Blows away fog and pushes monsters back.' },
+  grow:  { name: 'Grow',  icon: '🌱', color: 0x6fe05a, stars: 8, tip: 'Opens seed bushes and roots monsters in place.' },
+};
+const ORDER = Object.keys(SPELLS);
+const MIXES = {
+  'spark+fire': ['Firework', '🎆'], 'spark+ice': ['Frost Star', '🌟'], 'spark+wind': ['Thunderclap', '⚡'],
+  'spark+grow': ['Glowbloom', '🌼'], 'fire+ice': ['Steam Burst', '♨️'], 'fire+wind': ['Firestorm', '☄️'],
+  'fire+grow': ['Pepper Blast', '🌶️'], 'ice+wind': ['Blizzard', '🌨️'], 'ice+grow': ['Crystal Rose', '🌹'],
+  'wind+grow': ['Petal Storm', '🌸'],
+};
+const PLACES = {
+  academy: { name: 'the Academy',        x: 0,   z: 0,   r: 22, stars: 0 },
+  village: { name: 'Thistledown Village', x: 0,   z: 52,  r: 16, stars: 0 },
+  forest:  { name: 'Whisper Forest',     x: -55, z: 10,  r: 16, stars: 0 },
+  crystal: { name: 'Crystal Hollow',     x: 55,  z: 5,   r: 16, stars: 2 },
+  ruins:   { name: 'the Old Ruins',      x: 0,   z: -62, r: 16, stars: 6 },
+};
+const PEOPLE = [
+  { id: 'maple',   name: 'Professor Maple', x: 0,   z: -4, robe: 0x9c3d5c, hair: 0xe8e4da, hat: 0x7a2c48, items: ['reading glasses', 'chalk that never runs out', 'favorite teacup'] },
+  { id: 'juniper', name: 'Juniper',         x: -9,  z: 4,  robe: 0x3f6fc4, hair: 0x2b1d18, items: ['homework scroll', 'practice wand', 'left boot'] },
+  { id: 'otto',    name: 'Otto',            x: 10,  z: 3,  robe: 0x3f6fc4, hair: 0xd9a441, items: ['pet snail', 'sandwich of the century', 'broom'] },
+  { id: 'bram',    name: 'Bram the Baker',  x: -6,  z: 49, robe: 0xf2e6cf, hair: 0x7a4a2a, items: ['rolling pin', 'lantern', 'secret muffin recipe'] },
+  { id: 'nell',    name: 'Nell the Fisher', x: 7,   z: 54, robe: 0x2f8f8a, hair: 0x9c4a2f, items: ['lucky hook', 'yellow rain hat', 'jar of moonlight'] },
+  { id: 'moss',    name: 'Grandpa Moss',    x: -5,  z: 57, robe: 0x6b7d3a, hair: 0xf4f4f4, items: ['walking stick', 'banjo', 'oldest sock'] },
+];
+const BOSS_STARS = 12;
+const BLOCKS = {
+  spark: ['locked in a rune cage', 'It is caged. Zap it with Spark!'],
+  fire:  ['frozen in a block of ice', 'It is frozen. Melt it with Fire!'],
+  ice:   ['ringed with magic flames', 'Too hot! Cool it with Ice!'],
+  wind:  ['lost inside thick fog', 'So foggy! Blow it away with Wind!'],
+  grow:  ['stuck in a sleeping seed bush', 'The bush is asleep. Wake it with Grow!'],
+};
+const FIXES = {
+  spark: ['Wake the Lamps', 'lamps have gone to sleep', 'lamps woken'],
+  fire:  ['Light the Braziers', 'braziers have gone cold', 'braziers lit'],
+  ice:   ['Cool the Stones', 'stones are glowing red hot', 'stones cooled'],
+  wind:  ['Spin the Whirligigs', 'whirligigs are stuck', 'whirligigs spinning'],
+  grow:  ['Bring Back the Blooms', 'flowers have wilted', 'flowers blooming'],
+};
+const COLLECT = ['moon berries', 'fallen star crumbs', 'giggling mushrooms', 'runaway buttons', 'singing pebbles'];
+
+/* ============ 2. SAVING AND SOUND ============ */
+const $ = id => document.getElementById(id);
+const KEY = 'spell-academy';
+const S = { stars: 0, learned: ['spark'], found: [], quests: 0, won: false, met: false, mute: false };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+let AC = null, noteT = 0;
+function tone(f, len = .15, type = 'sine', vol = .12, slide = 0, delay = 0) {
+  if (!AC || S.mute) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + len);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012);
+  g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + len + .02);
+}
+const SCALE = [196, 220, 261.6, 293.7, 329.6, 392, 440, 523.3];
+const sfx = {
+  cast: s => tone({ spark: 880, fire: 240, ice: 1200, wind: 420, grow: 330 }[s], .25, s === 'fire' ? 'sawtooth' : 'triangle', .09, s === 'wind' ? 500 : -120),
+  mix: () => [392, 523, 659].forEach((f, i) => tone(f, .3, 'triangle', .1, 0, i * .05)),
+  hit: () => tone(200, .15, 'square', .06, -120),
+  good: () => [523, 659, 784].forEach((f, i) => tone(f, .25, 'sine', .13, 0, i * .08)),
+  win: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, .4, 'triangle', .13, 0, i * .11)),
+  hurt: () => tone(180, .3, 'sawtooth', .08, -110), no: () => tone(150, .16, 'square', .05),
+  jump: () => tone(300, .14, 'sine', .07, 250), talk: () => tone(rand(420, 560), .08, 'sine', .07),
+};
+
+/* ============ 3. WORLD ============ */
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+const cv = renderer.domElement;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xbfe6f2, 60, 190);
+const camera = new THREE.PerspectiveCamera(58, 1, .1, 500);
+scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x7a8a5a, .62));
+const sun = new THREE.DirectionalLight(0xfff0cc, .62);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 120 });
+sun.shadow.bias = -.0015; scene.add(sun, sun.target);
+
+const mats = {};
+const mat = (c, o = {}) => mats[c + JSON.stringify(o)] ||= new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
+const glow = (c, op = 1) => mat(c, { emissive: c, emissiveIntensity: .55, ...(op < 1 ? { transparent: true, opacity: op, depthWrite: false } : {}) });
+function mesh(geo, m, x = 0, y = 0, z = 0, parent = scene, shadow = true) {
+  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = shadow; o.receiveShadow = shadow; parent.add(o); return o;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+const cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
+const ball = (r, n = 10) => new THREE.SphereGeometry(r, n, Math.max(6, n - 2));
+const gem = r => new THREE.OctahedronGeometry(r);
+
+function ground(x, z) {
+  let h = 3.2 + Math.sin(x * .07) * Math.cos(z * .06) * 1.7 + Math.sin(x * .13 + z * .11) * .6;
+  for (const k in PLACES) { const p = PLACES[k]; h += (3 - h) * ss(p.r + 9, p.r, Math.hypot(x - p.x, z - p.z)); }
+  return -4 + (h + 4) * ss(97, 79, Math.hypot(x, z));
+}
+const PATHS = [[0, 8, 0, 48], [-6, 5, -50, 10], [6, 5, 50, 5], [10, 2, 21, -14], [21, -14, 16, -34], [16, -34, 0, -52]];
+function pathDist(x, z) {
+  let m = 99;
+  for (const [a, b, c, d] of PATHS) {
+    const dx = c - a, dz = d - b, t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz), 0, 1);
+    m = Math.min(m, Math.hypot(x - a - dx * t, z - b - dz * t));
+  }
+  return m;
+}
+const solids = [];   // { x, z, r } circles or { x, z, w, d } boxes; h = height, used by the camera
+(function island() {
+  const g = new THREE.PlaneGeometry(220, 220, 150, 150); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, col = [], c = new THREE.Color(), t = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), y = ground(x, z); p.setY(i, y);
+    c.set(0x74bd5b).lerp(t.set(0x92cf62), .5 + .5 * Math.sin(x * .21 + Math.sin(z * .17) * 2));
+    const near = k => ss(PLACES[k].r + 7, PLACES[k].r - 4, Math.hypot(x - PLACES[k].x, z - PLACES[k].z));
+    c.lerp(t.set(0x4c9156), near('forest') * .8).lerp(t.set(0x9aa7cf), near('crystal') * .85).lerp(t.set(0x8d8697), near('ruins') * .85);
+    c.lerp(t.set(0xe0c48e), ss(3, 1.5, pathDist(x, z)));
+    c.lerp(t.set(0xddd2bb), ss(10, 8, Math.hypot(x, z)) * .9).lerp(t.set(0xe0c48e), ss(9, 7, Math.hypot(x, z - 52)));
+    if (y < 1.1) c.lerp(t.set(0xf3e0a8), ss(1.3, .7, y));
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; scene.add(m);
+  const sea = mesh(new THREE.CircleGeometry(400, 40), mat(0x38a5c9, { transparent: true, opacity: .86 }), 0, .2, 0, scene, false); sea.rotation.x = -Math.PI / 2;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 12), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: 'varying float h; void main(){ gl_FragColor = vec4(mix(vec3(.77,.91,.95), vec3(.27,.58,.86), smoothstep(0.,.55,h)),1.); }' }));
+  scene.add(sky);
+})();
+const clouds = new THREE.Group(); scene.add(clouds);
+for (let i = 0; i < 14; i++) {
+  const c = new THREE.Group(), a = i / 14 * 6.28;
+  for (let j = 0; j < 4; j++) mesh(ball(rand(4, 7), 7), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), j * 6 - 9, rand(-1, 1), rand(-2, 2), c, false).scale.y = .55;
+  c.position.set(Math.cos(a) * rand(120, 200), rand(48, 75), Math.sin(a) * rand(120, 200)); clouds.add(c);
+}
+
+function tower(x, z, r, h, roof) {
+  const y = ground(x, z);
+  mesh(cyl(r, r * 1.08, h, 12), mat(0xe9dfca), x, y + h / 2, z);
+  mesh(cyl(r * 1.18, r * 1.18, .6, 12), mat(0xc9b998), x, y + h, z);
+  mesh(cone(r * 1.35, r * 2.4, 12), mat(roof), x, y + h + r * 1.2 + .3, z);
+  mesh(gem(.45), glow(0xffe14d), x, y + h + r * 2.4 + .8, z);
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + .5; mesh(box(.7, 1.3, .7), glow(0xffd98a), x + Math.sin(a) * r * .86, y + h * .72, z + Math.cos(a) * r * .86, scene, false); }
+  solids.push({ x, z, r: r * 1.1, h: h + 4 });
+}
+(function academy() {
+  const y = 3, z = -15;
+  mesh(box(18, 9, 8), mat(0xe9dfca), 0, y + 4.5, z);
+  const roof = mesh(cone(1, 5, 4), mat(0x4b5fb0), 0, y + 11.5, z); roof.rotation.y = Math.PI / 4; roof.scale.set(14, 1, 7);
+  mesh(box(4, 5.4, .6), mat(0xc9b998), 0, y + 2.7, z + 4.1); mesh(box(2.8, 4.4, .7), mat(0x6d4326), 0, y + 2.2, z + 4.2);
+  for (const x of [-6.5, -4, 4, 6.5]) for (const h of [3, 6.3]) mesh(box(1.1, 1.8, .4), glow(0xffd98a), x, y + h, z + 4, scene, false);
+  mesh(new THREE.TorusGeometry(1, .16, 6, 20), mat(0xffd34d), 0, y + 7.2, z + 4.2); mesh(gem(.55), glow(0xffe14d), 0, y + 7.2, z + 4.3);
+  solids.push({ x: 0, z, w: 9.3, d: 4.4, h: 14 });
+  tower(-10, z + 3, 2.6, 13, 0x7b4fb0); tower(10, z + 3, 2.6, 13, 0x7b4fb0); tower(-7, z - 5, 2.2, 18, 0x4b5fb0); tower(7, z - 5, 2.2, 18, 0x4b5fb0);
+  for (const [x, zz] of [[-13, 10], [13, 10], [-5, 12], [5, 12]]) {
+    mesh(cyl(.14, .2, 3), mat(0x5c5470), x, 4.5, zz); mesh(gem(.42), glow(0xffd98a), x, 6.3, zz); solids.push({ x, z: zz, r: .3 });
+  }
+})();
+(function village() {
+  const P = PLACES.village;
+  [[.75, 0xd9634c], [1.5, 0x4f8fc0], [2.2, 0xe0a33e], [2.9, 0x6aa05a], [3.6, 0xb0609c], [4.3, 0xd9634c], [5.4, 0x4f8fc0]].forEach(([a, roof]) => {
+    const g = new THREE.Group(), x = P.x + Math.sin(a) * 13.5, z = P.z - Math.cos(a) * 13.5;
+    g.position.set(x, ground(x, z), z); g.lookAt(P.x, g.position.y, P.z); scene.add(g);
+    mesh(box(5, 3.4, 4.4), mat(0xf7ead0), 0, 1.7, 0, g);
+    const r = mesh(cone(1, 2.8, 4), mat(roof), 0, 4.8, 0, g); r.rotation.y = Math.PI / 4; r.scale.set(4.4, 1, 4);
+    mesh(box(1.2, 2.2, .2), mat(0x6d4326), 0, 1.1, 2.2, g);
+    for (const s of [-1.6, 1.6]) mesh(box(.9, .9, .2), glow(0xffd98a), s, 1.9, 2.2, g, false);
+    mesh(box(.8, 2, .8), mat(0xa08c7c), 1.3, 5, -.8, g);
+    solids.push({ x, z, r: 3.1, h: 6 });
+  });
+  mesh(cyl(2.4, 2.6, .9, 14), mat(0xb8b2ac), P.x, 3.4, P.z); mesh(cyl(2, 2, .1, 14), glow(0x62c8ff), P.x, 3.86, P.z);
+  mesh(cyl(.35, .5, 2.2), mat(0xb8b2ac), P.x, 4.4, P.z); mesh(gem(.6), glow(0x8fe6ff), P.x, 6, P.z); solids.push({ x: P.x, z: P.z, r: 2.6 });
+})();
+(function hollow() {
+  const P = PLACES.crystal;
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * 6.28, d = rand(10, 16), x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d;
+    if (pathDist(x, z) < 3.5) continue;
+    const s = rand(.7, 2), m = mesh(gem(1), glow(pick([0x9d8cff, 0x7fd8ff, 0xff9be0])), x, ground(x, z) + s * 1.1, z);
+    m.scale.set(s * .7, s * 2, s * .7); m.rotation.z = rand(-.3, .3); solids.push({ x, z, r: s * .7 });
+  }
+})();
+(function ruins() {
+  const P = PLACES.ruins;
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * 6.28 + .26, x = P.x + Math.cos(a) * 13, z = P.z + Math.sin(a) * 13, h = rand(2, 6.5);
+    if (pathDist(x, z) < 3) continue;
+    mesh(cyl(.8, .95, h, 9), mat(0xa9a2b0), x, 3 + h / 2, z); mesh(box(2.3, .5, 2.3), mat(0x8f8899), x, 3.2, z);
+    if (h > 4) mesh(box(2.2, .5, 2.2), mat(0x8f8899), x, 3 + h, z);
+    solids.push({ x, z, r: 1.1 });
+  }
+  mesh(cyl(4, 4.4, .3, 18), mat(0x77708a), P.x, 3.1, P.z);
+  const ring = mesh(new THREE.TorusGeometry(3.3, .1, 5, 30), glow(0xb46cff), P.x, 3.3, P.z); ring.rotation.x = Math.PI / 2;
+})();
+(function trees() {
+  const spots = [];
+  for (let i = 0; i < 4000 && spots.length < 260; i++) {
+    const f = i < 1400, a = rand(0, 6.28), d = f ? rand(9, 27) : Math.sqrt(Math.random()) * 84;
+    const x = (f ? PLACES.forest.x : 0) + Math.cos(a) * d, z = (f ? PLACES.forest.z : 0) + Math.sin(a) * d;
+    if (f && spots.length > 95) continue;
+    if (ground(x, z) < 1.4 || pathDist(x, z) < 3.6) continue;
+    if (Object.entries(PLACES).some(([k, p]) => Math.hypot(x - p.x, z - p.z) < (k === 'forest' ? 9 : p.r + 4))) continue;
+    if (spots.some(s => Math.hypot(s.x - x, s.z - z) < 3)) continue;
+    spots.push({ x, z, s: rand(.8, 1.45) });
+  }
+  const n = spots.length, trunk = new THREE.InstancedMesh(cyl(.25, .38, 2, 6), mat(0x7d5638), n);
+  const a = new THREE.InstancedMesh(cone(1.9, 3, 7), new THREE.MeshLambertMaterial({ flatShading: true }), n), b = new THREE.InstancedMesh(cone(1.35, 2.6, 7), a.material, n);
+  const M = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion();
+  spots.forEach((t, i) => {
+    const y = ground(t.x, t.z), put = (m, h) => m.setMatrixAt(i, M.compose(V(t.x, y + h * t.s, t.z), q, V(t.s, t.s, t.s)));
+    put(trunk, .9); put(a, 3); put(b, 4.7);
+    c.set(pick([0x3f8f58, 0x57a35a, 0x2f7f63, 0x79b04c])); a.setColorAt(i, c); b.setColorAt(i, c.multiplyScalar(1.12));
+    solids.push({ x: t.x, z: t.z, r: .55 * t.s });
+  });
+  for (const m of [trunk, a, b]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+  const N = 900, fl = new THREE.InstancedMesh(cone(.12, .5, 4), new THREE.MeshLambertMaterial(), N);
+  for (let i = 0; i < N; i++) {
+    let x, z; do { x = rand(-85, 85); z = rand(-85, 85); } while (ground(x, z) < 1.3 || pathDist(x, z) < 2 || Math.hypot(x, z) < 11);
+    fl.setMatrixAt(i, M.compose(V(x, ground(x, z) + .2, z), q, V(1, 1, 1)));
+    fl.setColorAt(i, c.set(pick([0x5da34c, 0x5da34c, 0x6fb556, 0xffffff, 0xffd34d, 0xff9bc0])));
+  }
+  fl.frustumCulled = false; scene.add(fl);
+})();
+const domes = {};
+for (const k in PLACES) if (PLACES[k].stars > S.stars) {
+  const p = PLACES[k]; domes[k] = mesh(new THREE.SphereGeometry(18, 24, 16), glow(0xb46cff, .3), p.x, 3, p.z, scene, false);
+}
+function openDomes() {
+  for (const k in domes) if (S.stars >= PLACES[k].stars) { scene.remove(domes[k]); delete domes[k]; toast('🔓 ' + PLACES[k].name.replace(/^t/, 'T') + ' is open!'); }
+}
+function collide(p, r) {
+  for (const s of solids) {
+    if (s.w) {
+      const dx = p.x - s.x, dz = p.z - s.z, ox = s.w + r - Math.abs(dx), oz = s.d + r - Math.abs(dz);
+      if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; }
+    } else {
+      const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz) || .01, m = s.r + r;
+      if (d < m) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); }
+    }
+  }
+  for (const k in domes) { const q = PLACES[k], d = dist(p, q); if (d < 18.5) { p.x += (p.x - q.x) / d * (18.5 - d); p.z += (p.z - q.z) / d * (18.5 - d); } }
+}
+const blocked = (x, z, r) => solids.some(s => s.w ? Math.abs(x - s.x) < s.w + r && Math.abs(z - s.z) < s.d + r : Math.hypot(x - s.x, z - s.z) < s.r + r);
+function spot(place, used = [], a = 3, b = 12) {
+  const P = PLACES[place];
+  for (let i = 0; i < 300; i++) {
+    const t = rand(0, 6.28), d = rand(a, b), x = P.x + Math.cos(t) * d, z = P.z + Math.sin(t) * d;
+    if (!blocked(x, z, 1.6) && !used.some(u => Math.hypot(u.x - x, u.z - z) < 3.5) && !PEOPLE.some(n => Math.hypot(n.x - x, n.z - z) < 2.5)) { const v = V(x, ground(x, z), z); used.push(v); return v; }
+  }
+  const v = V(P.x + 5, ground(P.x + 5, P.z + 4), P.z + 4); used.push(v); return v;
+}
+
+/* ============ 4. CHARACTERS ============ */
+function person({ robe, hair, hat, fin }) {
+  const g = new THREE.Group(), skin = mat(fin ? 0xd99a6c : pick([0xf0c09a, 0xb87a50, 0x8a5636, 0xe0a87c]));
+  const limb = (x, y, w, h, m) => { const p = new THREE.Group(); p.position.set(x, y, 0); mesh(box(w, h, w), m, 0, -h / 2, 0, p); g.add(p); return p; };
+  g.legL = limb(-.17, .62, .22, .62, mat(0x3a3350)); g.legR = limb(.17, .62, .22, .62, mat(0x3a3350));
+  mesh(cyl(.27, .5, .95, 9), mat(robe), 0, .98, 0, g);
+  g.armL = limb(-.4, 1.38, .18, .6, mat(robe)); g.armR = limb(.4, 1.38, .18, .6, mat(robe));
+  for (const a of [g.armL, g.armR]) mesh(ball(.12, 7), skin, 0, -.64, 0, a);
+  mesh(ball(.36, 12), skin, 0, 1.8, 0, g);
+  for (const s of [-.13, .13]) mesh(ball(.05, 6), mat(0x1d1830), s, 1.83, .33, g, false);
+  mesh(box(.14, .03, .03), mat(0x8a3d3d), 0, 1.67, .34, g, false);
+  mesh(ball(.39, 9), mat(hair), 0, 1.92, -.09, g).scale.y = .85;
+  if (fin) {
+    for (const [x, y, z] of [[-.25, 2.12, .1], [0, 2.24, .08], [.25, 2.12, .1], [-.3, 2, -.2], [.3, 2, -.2], [.05, 2.2, -.2]]) mesh(ball(.17, 7), mat(hair), x, y, z, g);
+    const s = mesh(new THREE.TorusGeometry(.27, .1, 6, 12), mat(0xffc83d), 0, 1.45, 0, g); s.rotation.x = Math.PI / 2;
+    g.tail = mesh(box(.18, .65, .07), mat(0xffc83d), .15, 1.15, -.42, g);
+    mesh(cyl(.03, .045, .65, 6), mat(0x6d4326), 0, -.66, .28, g.armR).rotation.x = 1.4; g.tip = mesh(gem(.1), glow(0xffe14d), 0, -.62, .63, g.armR, false);
+  }
+  if (hat) { mesh(cyl(.62, .62, .06, 12), mat(hat), 0, 2.13, 0, g); const c = mesh(cone(.36, .9, 9), mat(hat), 0, 2.58, -.05, g); c.rotation.x = -.15; }
+  scene.add(g); return g;
+}
+function label(text, color = '#fff', size = 44) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x = c.getContext('2d');
+  x.font = `700 ${size}px ui-rounded, system-ui`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 9; x.strokeStyle = '#1c183a'; x.lineJoin = 'round';
+  x.strokeText(text, 256, 48); x.fillStyle = color; x.fillText(text, 256, 48);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); s.scale.set(3.6, .675, 1); return s;
+}
+const fin = person({ robe: 0x5a3fa8, hair: 0xe8633a, fin: true });
+const P = { pos: fin.position, vy: 0, air: false, hp: 5, mana: 100, hurt: 0, rest: 0, face: Math.PI, walk: 0, castT: 0 };
+P.pos.set(0, 3, 7);
+for (const n of PEOPLE) {
+  n.g = person(n); n.g.position.set(n.x, ground(n.x, n.z), n.z); solids.push({ x: n.x, z: n.z, r: .5 });
+  const l = label(n.name); l.position.y = 2.75 + (n.hat ? .7 : 0); n.g.add(l);
+  n.bang = label('!', '#ffe14d', 90); n.ask = label('?', '#7dff9a', 90);
+  for (const m of [n.bang, n.ask]) { m.scale.set(5, .95, 1); m.position.y = l.position.y + .75; n.g.add(m); }
+}
+const fox = new THREE.Group(); scene.add(fox);
+{
+  const o = glow(0xffc76b), w = glow(0xfff3d6);
+  mesh(ball(.2, 8), o, 0, 0, 0, fox, false).scale.z = 1.5; mesh(ball(.17, 8), o, 0, .16, .3, fox, false);
+  mesh(cone(.08, .2, 6), w, 0, .13, .5, fox, false).rotation.x = 1.57;
+  for (const s of [-.09, .09]) mesh(cone(.06, .18, 4), o, s, .35, .27, fox, false);
+  fox.tail = mesh(cone(.14, .5, 7), w, 0, .1, -.45, fox, false); fox.tail.rotation.x = -1.9;
+  fox.position.set(1, 5, 6);
+}
+const beam = mesh(cyl(.35, .35, 40, 8), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .3, depthWrite: false }), 0, 20, 0, scene, false);
+
+/* ============ 5. QUESTS ============ */
+let quest = null, enemies = [], targets = [], pickups = [], shots = [], boss = null;
+const openPlaces = () => Object.keys(PLACES).filter(k => k !== 'academy' && S.stars >= PLACES[k].stars);
+const rankName = () => S.won ? 'Master' : S.stars >= 10 ? 'Wizard' : S.stars >= 6 ? 'Spellcaster' : S.stars >= 3 ? 'Apprentice' : 'Beginner';
+const nextClass = () => ORDER.find(s => !S.learned.includes(s) && S.stars >= SPELLS[s].stars);
+const known = () => Math.random() < .45 ? S.learned[S.learned.length - 1] : pick(S.learned);
+
+function makeQuest(n) {
+  const place = pick(openPlaces()), where = PLACES[place].name, type = pick(['find', 'find', 'fix', 'monsters', 'collect', 'deliver']);
+  const q = { type, giver: n, place, got: 0, need: 1, reward: 1, stage: 'do' };
+  if (type === 'find') {
+    q.item = pick(n.items); q.el = known(); q.guards = S.stars > 1 && Math.random() < .5 ? 2 : 0; q.reward = q.guards ? 2 : 1;
+    q.title = `The Lost ${q.item.replace(/(^|\s)\w/g, c => c.toUpperCase())}`;
+    q.say = `I lost my ${q.item} in ${where}! It is ${BLOCKS[q.el][0]}.` + (q.guards ? ' And two gloomlings are guarding it!' : '');
+    q.todo = `Free the ${q.item}`;
+  } else if (type === 'fix') {
+    q.el = known(); q.need = 3; const f = FIXES[q.el]; q.title = f[0];
+    q.say = `Three ${f[1]} in ${where}. Could you use your ${SPELLS[q.el].name} spell on them?`; q.todo = f[2];
+  } else if (type === 'monsters') {
+    q.need = 3 + (S.stars > 5 ? 2 : 0); q.reward = 2; q.title = 'Gloomling Trouble';
+    q.say = `${q.need} gloomlings are bouncing around ${where} and scaring everyone. Can you chase them off?`; q.todo = 'gloomlings chased off';
+  } else if (type === 'collect') {
+    q.item = pick(COLLECT); q.need = 5; q.title = `Gather ${q.item}`;
+    q.say = `I need five ${q.item} ${pick(['for a potion', 'for a party', 'and I would rather not say why', 'before they roll away'])}. They are all over ${where}.`; q.todo = q.item;
+  } else {
+    q.to = pick(PEOPLE.filter(m => m !== n)); q.item = pick(['a wobbly parcel', 'a letter that hums', 'a very hot pie', 'a box that says DO NOT SHAKE']);
+    q.title = 'Special Delivery'; q.say = `Please take ${q.item} to ${q.to.name}. ${pick(['Do not peek!', 'Quick as you can!', 'Hold it with both hands!'])}`; q.todo = `Bring ${q.item} to ${q.to.name}`;
+  }
+  return q;
+}
+function clearQuest() {
+  for (const t of targets) scene.remove(t.g); for (const p of pickups) scene.remove(p.g); for (const e of enemies) scene.remove(e.g);
+  if (boss) scene.remove(boss.g);
+  targets = []; pickups = []; enemies = []; boss = null; quest = null;
+}
+function startQuest(q) {
+  clearQuest(); quest = q; const used = [];
+  if (q.type === 'find') {
+    const p = spot(q.place, used, 2, 10); addBlock(p, q.el, () => addPickup(p, 0xffd34d));
+    for (let i = 0; i < q.guards; i++) addEnemy(spot(q.place, used));
+  } else if (q.type === 'fix' || q.type === 'class') for (let i = 0; i < 3; i++) addFix(spot(q.place, used, q.type === 'class' ? 6 : 3, q.type === 'class' ? 14 : 12), q.el);
+  else if (q.type === 'monsters') for (let i = 0; i < q.need; i++) addEnemy(spot(q.place, used));
+  else if (q.type === 'collect') for (let i = 0; i < 5; i++) addPickup(spot(q.place, used), pick([0xff9be0, 0x9d8cff, 0x7dff9a]));
+  else if (q.type === 'boss') addBoss();
+  sfx.good();
+}
+function progress() {
+  if (!quest || quest.stage !== 'do') return;
+  quest.got++; sfx.good();
+  if (quest.got >= quest.need) { quest.stage = 'return'; toast(`Done! Go back to ${quest.giver.name}.`); }
+  else toast(`${quest.got} of ${quest.need} ${quest.todo}`);
+}
+function finishQuest(n) {
+  const q = quest, lesson = q.type === 'class'; clearQuest(); sfx.win(); burst(P.pos, 0xffe14d, 40, 2);
+  if (lesson) return talk(n.name, `Wonderful! You have learned ${SPELLS[q.el].name}. ${SPELLS[q.el].tip}\n\nTip: press Q (or tap Mix), then pick two spells to blend them. There are 10 mixes to discover!`, [['Thanks!', null]]);
+  S.stars += q.reward; S.quests++; save(); openDomes();
+  const c = nextClass();
+  talk(n.name, `${pick(['You did it, Fin!', 'Amazing work!', 'I knew you could do it!', 'That was real magic!'])} Here: ${'⭐'.repeat(q.reward)}` +
+    (c ? `\n\nProfessor Maple is ready to teach you ${SPELLS[c].name}!` : !S.won && S.stars >= BOSS_STARS ? '\n\nProfessor Maple needs you. It sounds very important.' : ''), [['Yay!', null]]);
+}
+function offer(n) {
+  const q = makeQuest(n);
+  talk(n.name, `${q.say}\n\nReward: ${'⭐'.repeat(q.reward)}`, [["I'll do it!", () => startQuest(q)], ['Something else?', () => offer(n)], ['Not now', null]]);
+}
+function talkTo(n) {
+  P.face = Math.atan2(n.x - P.pos.x, n.z - P.pos.z);
+  if (quest && quest.type === 'deliver' && quest.to === n) return finishQuest(n);
+  if (quest && quest.giver === n && quest.stage === 'return') return finishQuest(n);
+  if (quest) return talk(n.name, quest.giver === n ? 'How is it going? Follow your fox, it knows the way.' : `You look busy, Fin! Finish "${quest.title}" first, then come see me.`,
+    [['Okay!', null], ['Drop this quest', () => { clearQuest(); toast('Quest dropped. Talk to anyone for a new one.'); }]]);
+  if (n.id === 'maple') {
+    if (!S.met) return talk(n.name, 'Fin! Welcome to Spell Academy. Something called the Hush is stealing the magic from our island, so we need every student we have.', [['How can I help?', () => {
+      S.met = true; save(); talk(n.name, 'Help people and earn stars. Each few stars, I will teach you a new spell. You already know Spark, and this little light fox will show you where to go.', [['Let’s start!', () => offer(n)]]); }]]);
+    const s = nextClass();
+    if (s) return talk(n.name, `Time for class! Today: ${SPELLS[s].icon} ${SPELLS[s].name}. ${SPELLS[s].tip}\n\nHit all three practice targets in the courtyard.`, [['Teach me!', () => {
+      S.learned.push(s); active = [s]; save(); drawBar(); startQuest({ type: 'class', el: s, giver: n, place: 'academy', title: `Class: ${SPELLS[s].name}`, todo: 'targets hit', got: 0, need: 3, reward: 0, stage: 'do' }); }], ['In a minute', null]]);
+    if (!S.won && S.stars >= BOSS_STARS) return talk(n.name, 'We found the Hush. It is hiding in the Old Ruins. Its shield keeps changing, so watch the color and use the matching spell. Are you ready?', [["I'm ready!", () =>
+      startQuest({ type: 'boss', giver: n, place: 'ruins', title: 'Face the Hush', todo: 'Match its shield with the right spell', got: 0, need: 1, reward: 5, stage: 'do' })], ['One more quest first', () => offer(n)]]);
+  }
+  offer(n);
+}
+
+function addPickup(p, color) {
+  const g = new THREE.Group(); g.position.copy(p); mesh(gem(.38), glow(color), 0, 1, 0, g); mesh(cyl(.8, .8, .04, 16), glow(color, .4), 0, .08, 0, g, false); scene.add(g); pickups.push({ g, pos: g.position });
+}
+const TINT = Object.fromEntries(ORDER.map(s => [s, SPELLS[s].color]));
+function addBlock(p, el, open) {
+  const g = new THREE.Group(); g.position.copy(p); scene.add(g); mesh(gem(.38), glow(0xffd34d), 0, 1, 0, g);
+  if (el === 'spark') for (let i = 0; i < 8; i++) mesh(cyl(.06, .06, 2.4, 5), glow(0xb46cff), Math.cos(i * .785), 1.2, Math.sin(i * .785), g);
+  if (el === 'fire') mesh(box(1.9, 2.1, 1.9), glow(0x9fe4ff, .55), 0, 1.05, 0, g);
+  if (el === 'ice') for (let i = 0; i < 9; i++) mesh(cone(.36, 1.6, 6), glow(i % 2 ? 0xff7038 : 0xffc83d), Math.cos(i * .7) * 1.2, .8, Math.sin(i * .7) * 1.2, g);
+  if (el === 'wind') for (let i = 0; i < 9; i++) mesh(ball(.85, 8), mat(0xe4e8f0, { transparent: true, opacity: .75 }), Math.cos(i * .7) * .9, .6 + i % 3 * .6, Math.sin(i * .7) * .9, g, false);
+  if (el === 'grow') { mesh(new THREE.IcosahedronGeometry(1.35), mat(0x7a5b3c), 0, 1, 0, g); mesh(ball(.3, 7), mat(0x6fa04c), 0, 2.4, 0, g); }
+  targets.push({ g, pos: g.position, hit(els) {
+    if (!els.includes(el)) { toast(BLOCKS[el][1]); sfx.no(); return; }
+    burst(p, TINT[el], 30, 1); scene.remove(g); targets = targets.filter(t => t !== this); sfx.good(); open(); } });
+}
+function addFix(p, el) {
+  const g = new THREE.Group(); g.position.copy(p); scene.add(g);
+  mesh(cyl(.14, .24, 1.5), mat(el === 'grow' ? 0x5c7a3c : 0x5c5470), 0, .75, 0, g);
+  const shape = { spark: gem(.45), fire: cone(.45, .8, 7), ice: new THREE.IcosahedronGeometry(.5), wind: box(1.4, .3, .12), grow: ball(.45, 7) }[el];
+  const top = mesh(shape, mat(el === 'ice' ? 0xd8432f : 0x77727f), 0, 1.8, 0, g);
+  targets.push({ g, pos: g.position, hit(els) {
+    if (!els.includes(el)) { toast(`This needs ${SPELLS[el].icon} ${SPELLS[el].name}!`); sfx.no(); return; }
+    if (this.done) return; this.done = true; top.material = glow(TINT[el]); top.scale.setScalar(1.35); this.spin = top; burst(p, TINT[el], 25, 1.8); progress(); } });
+}
+function addEnemy(p) {
+  const g = new THREE.Group(); g.position.copy(p); scene.add(g);
+  const b = mesh(ball(.6, 9), mat(0x3b2a5c), 0, .55, 0, g); b.scale.y = .9;
+  for (const s of [-.2, .2]) { mesh(ball(.13, 7), glow(0xfff2a8), s, .7, .5, g, false); mesh(cone(.12, .4, 5), mat(0x3b2a5c), s * 1.6, 1.15, 0, g); }
+  enemies.push({ g, pos: g.position, home: p.clone(), hp: 3, t: rand(0, 6), stun: 0, burn: 0, kx: 0, kz: 0, foe: true, hit(els, dmg, dir) { hurtEnemy(this, els, dmg, dir); } });
+}
+
+/* ============ 6. MAGIC, MONSTERS, THE HUSH ============ */
+let active = ['spark'], mixing = null;
+const mixKey = e => ORDER.filter(s => e.includes(s)).join('+');
+const PN = 420, parts = [], pMesh = new THREE.InstancedMesh(gem(.11), new THREE.MeshBasicMaterial(), PN);
+pMesh.frustumCulled = false; pMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PN * 3), 3); scene.add(pMesh);
+for (let i = 0; i < PN; i++) parts.push({ p: V(), v: V(), life: 0 });
+let pi = 0; const tmpC = new THREE.Color(), tmpM = new THREE.Matrix4(), Q0 = new THREE.Quaternion();
+function puff(x, y, z, color, sp, up, life) {
+  const p = parts[pi]; p.p.set(x, y, z); p.v.set(rand(-sp, sp), rand(0, up), rand(-sp, sp)); p.life = p.max = life;
+  pMesh.setColorAt(pi, tmpC.set(color)); pMesh.instanceColor.needsUpdate = true; pi = (pi + 1) % PN;
+}
+const burst = (p, c, n = 20, h = 1) => { for (let i = 0; i < n; i++) puff(p.x, p.y + h, p.z, c, 4.5, 6, rand(.4, 1)); };
+
+function cast() {
+  if (paused() || P.castT > 0) return;
+  const mix = active.length > 1, cost = mix ? 32 : 11;
+  if (P.mana < cost) { toast('Out of magic! Wait a moment.'); sfx.no(); return; }
+  P.mana -= cost; P.castT = mix ? .55 : .3;
+  const f = V(-Math.sin(yaw), 0, -Math.cos(yaw)); let best = null, score = 1e9;
+  for (const t of [...enemies, ...targets.filter(t => !t.done), ...(boss ? [boss] : [])]) {
+    const d = dist(t.pos, P.pos); if (d > 27) continue;
+    const dot = ((t.pos.x - P.pos.x) * f.x + (t.pos.z - P.pos.z) * f.z) / (d || 1);
+    if (dot < .6 && d > 7) continue;
+    const s = d - dot * 9; if (s < score) { score = s; best = t; }
+  }
+  const from = P.pos.clone(); from.y += 1.4;
+  const dir = best ? V(best.pos.x - from.x, 0, best.pos.z - from.z).normalize() : f; P.face = Math.atan2(dir.x, dir.z);
+  const g = new THREE.Group(); g.position.copy(from).addScaledVector(dir, .8); scene.add(g);
+  active.forEach((s, i) => { const o = mesh(gem(mix ? .38 : .28), glow(TINT[s]), i ? .28 : mix ? -.28 : 0, 0, 0, g, false); o.scale.setScalar(1.1); });
+  shots.push({ g, dir, els: [...active], best, life: 1.5 }); mix ? sfx.mix() : sfx.cast(active[0]);
+  if (mix) { const k = mixKey(active); if (!S.found.includes(k)) { S.found.push(k); save(); toast(`${MIXES[k][1]} You discovered ${MIXES[k][0]}! (${S.found.length} of 10)`); } }
+}
+function boom(s, first) {
+  const mix = s.els.length > 1, at = s.g.position; for (const e of s.els) for (let i = 0; i < (mix ? 28 : 12); i++) puff(at.x, at.y, at.z, TINT[e], mix ? 7 : 3.5, mix ? 6 : 4, rand(.3, .9));
+  const all = mix ? [...enemies, ...targets, ...(boss ? [boss] : [])].filter(t => t === first || dist(t.pos, at) < 5) : [first];
+  for (const t of all) if (!t.done) t.hit(s.els, mix ? 3 : 1, s.dir);
+}
+function hurtEnemy(e, els, dmg, dir) {
+  e.hp -= dmg; sfx.hit();
+  if (els.includes('fire')) e.burn = 1.2; if (els.includes('ice')) e.stun = 3; if (els.includes('grow')) e.stun = 2.2;
+  if (els.includes('wind')) { e.kx = dir.x * 15; e.kz = dir.z * 15; } else { e.kx = dir.x * 4; e.kz = dir.z * 4; }
+  if (e.hp <= 0) killEnemy(e);
+}
+function killEnemy(e) {
+  if (e.dead) return; e.dead = true; burst(e.pos, 0xb46cff, 26, .8); scene.remove(e.g); enemies = enemies.filter(x => x !== e);
+  P.mana = Math.min(100, P.mana + 15); if (quest && quest.type === 'monsters') progress();
+}
+function hurtFin(from) {
+  if (P.hurt > 0 || paused()) return;
+  P.hp--; P.hurt = 1.4; P.rest = 0; sfx.hurt(); burst(P.pos, 0xff6b8a, 12);
+  const d = dist(from, P.pos) || 1; P.pos.x += (P.pos.x - from.x) / d; P.pos.z += (P.pos.z - from.z) / d;
+  if (P.hp <= 0) {
+    P.pos.set(0, 3, 7); P.hp = 5; P.mana = 100; P.hurt = 3; yaw = 0; for (const s of shots) scene.remove(s.g); shots = [];
+    if (boss) { boss.hp = boss.max; boss.awake = false; for (const o of boss.orbs) scene.remove(o.g); boss.orbs = []; for (const e of [...enemies]) scene.remove(e.g); enemies = []; }
+    talk('Your light fox', 'Phew! I carried you back to the Academy. Your quest is still waiting. Rest a second and try again!', [['Thanks, fox', null]]);
+  }
+}
+function addBoss() {
+  const p = PLACES.ruins, g = new THREE.Group(); g.position.set(p.x, 3, p.z - 4); scene.add(g);
+  const body = new THREE.Group(); body.position.y = 3.6; g.add(body);
+  mesh(new THREE.IcosahedronGeometry(2, 1), mat(0x2a1f45), 0, 0, 0, body);
+  for (let i = 0; i < 9; i++) { const a = i * .7; mesh(ball(.9, 7), mat(0x3b2a5c), Math.cos(a) * 1.7, Math.sin(i * 2) * .8, Math.sin(a) * 1.7 - .3, body); }
+  for (const s of [-.7, 0, .7]) mesh(ball(s ? .25 : .36, 8), glow(0xfff2a8), s, s ? .35 : .7, 2, body, false);
+  const ring = mesh(new THREE.TorusGeometry(3.3, .16, 6, 36), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 0, body, false), shell = mesh(ball(3, 14), new THREE.MeshBasicMaterial({ transparent: true, opacity: .2, depthWrite: false }), 0, 0, 0, body, false);
+  boss = { g, body, ring, shell, pos: g.position, hp: 12, max: 12, weak: null, swap: 0, shoot: 2, orbs: [], awake: false, t: 0, tall: 3.6,
+    hit(els) {
+      if (!els.includes(this.weak)) { toast(`Blocked! Its shield matches ${SPELLS[this.weak].icon} ${SPELLS[this.weak].name}`); sfx.no(); return; }
+      this.hp -= els.length > 1 ? 2 : 1; sfx.hit(); burst(this.pos, TINT[this.weak], 30, 3.6); if (this.hp <= 0) return beatBoss(); this.change();
+    },
+    change() { this.weak = pick(S.learned.filter(s => s !== this.weak)); this.swap = 9; ring.material.color.set(TINT[this.weak]); shell.material.color.set(TINT[this.weak]); } };
+  boss.change();
+}
+function beatBoss() {
+  for (const o of boss.orbs) scene.remove(o.g); for (let i = 0; i < 5; i++) burst(boss.pos, pick(Object.values(TINT)), 50, 2 + i * .5);
+  clearQuest(); S.won = true; S.stars += 5; S.quests++; save(); sfx.win(); P.hp = 5;
+  setTimeout(() => talk('Your light fox', `The Hush pops like a bubble, and all the stolen magic pours back over the island!\n\nFin, you are now a MASTER of Spell Academy. ⭐⭐⭐⭐⭐`, [['We did it!', () => toast('People still need help. Keep questing!')]]), 1200);
+}
+function stepFoes(dt) {
+  for (const e of [...enemies]) {
+    e.t += dt; e.stun -= dt; if (e.burn > 0) { e.burn -= dt; if (Math.random() < .3) puff(e.pos.x, e.pos.y + 1, e.pos.z, 0xff7038, 1, 3, .5); if (e.burn <= 0 && --e.hp <= 0) { killEnemy(e); continue; } }
+    const d = dist(e.pos, P.pos), chase = d < 13, to = chase ? P.pos : e.home, td = dist(to, e.pos);
+    if (e.stun <= 0 && td > .6) { const v = (chase ? 3.1 : 1.6) * dt; e.pos.x += (to.x - e.pos.x) / td * v; e.pos.z += (to.z - e.pos.z) / td * v; e.g.rotation.y = Math.atan2(to.x - e.pos.x, to.z - e.pos.z); }
+    e.pos.x += e.kx * dt; e.pos.z += e.kz * dt; e.kx *= Math.exp(-5 * dt); e.kz *= Math.exp(-5 * dt);
+    collide(e.pos, .5); e.pos.y = ground(e.pos.x, e.pos.z) + (e.stun > 0 ? 0 : Math.abs(Math.sin(e.t * 6)) * .5);
+    if (d < 1.1 && e.stun <= 0 && P.pos.y - e.pos.y < 1.2) hurtFin(e.pos);
+  }
+  if (!boss) return;
+  const b = boss; b.t += dt; b.body.position.y = 3.6 + Math.sin(b.t * 1.6) * .4; b.ring.rotation.set(1.57 + Math.sin(b.t) * .4, b.t, 0); b.g.rotation.y = Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z);
+  if (!b.awake) { if (dist(b.pos, P.pos) < 19) { b.awake = true; toast('The Hush wakes up! Match its shield color.'); } return; }
+  if ((b.swap -= dt) < 0) b.change();
+  b.pos.x = PLACES.ruins.x + Math.sin(b.t * .5) * 6; b.pos.z = PLACES.ruins.z - 4 + Math.cos(b.t * .7) * 3;
+  if ((b.shoot -= dt) < 0) {
+    const angry = b.hp <= b.max / 2; b.shoot = angry ? 1.9 : 2.4; tone(110, .4, 'sawtooth', .06, 80);
+    for (const off of angry ? [-.35, 0, .35] : [0]) {
+      const a = Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z) + off; const g = mesh(ball(.42, 8), glow(0xc763ff), b.pos.x, 4.3, b.pos.z, scene, false); b.orbs.push({ g, x: Math.sin(a) * 9.5, z: Math.cos(a) * 9.5, life: 3.5 });
+    }
+    if (angry && enemies.length < 2 && Math.random() < .35) addEnemy(spot('ruins'));
+  }
+  for (const o of [...b.orbs]) {
+    o.life -= dt; o.g.position.x += o.x * dt; o.g.position.z += o.z * dt; o.g.position.y = ground(o.g.position.x, o.g.position.z) + 1.1;
+    if (dist(o.g.position, P.pos) < .9 && P.pos.y - ground(P.pos.x, P.pos.z) < 1.3) { hurtFin(o.g.position); o.life = 0; }
+    if (o.life <= 0) { scene.remove(o.g); if (boss) boss.orbs = boss.orbs.filter(x => x !== o); }
+  }
+}
+
+/* ============ 7. CONTROLS, SCREEN TEXT, MAIN LOOP ============ */
+let playing = false, yaw = 0, pitch = .3, dlg = null, near = null, toastT = 0;
+const keys = {}, joy = { x: 0, y: 0 };
+const paused = () => !playing || !!dlg || $('book').style.display === 'flex';
+function toast(t) { $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 2.8; }
+function talk(name, text, choices) {
+  dlg = choices; sfx.talk(); $('dName').textContent = name; $('dText').textContent = text; $('dBtns').replaceChildren(...choices.map(([t], i) => {
+    const b = document.createElement('button'); b.className = 'big' + (i ? ' alt' : ''); b.textContent = t; b.onclick = () => choose(i); return b; }));
+  $('dialog').style.display = 'block'; $('hud').classList.add('off'); for (const k in keys) keys[k] = false; joy.x = joy.y = 0;
+}
+function choose(i) { const c = dlg && dlg[i]; if (!c) return; dlg = null; $('dialog').style.display = 'none'; $('hud').classList.remove('off'); sfx.talk(); if (c[1]) c[1](); }
+function selectSpell(s) {
+  if (!S.learned.includes(s)) { toast(`Learn ${SPELLS[s].name} in class at ${SPELLS[s].stars} ⭐`); sfx.no(); return; }
+  if (mixing) { if (!mixing.includes(s)) mixing.push(s); if (mixing.length === 2) { active = mixing; mixing = null; sfx.mix(); } }
+  else active = [s];
+  drawBar();
+}
+function toggleMix() { if (S.learned.length < 2) { toast('Learn a second spell to start mixing.'); return; } mixing = mixing ? null : []; drawBar(); }
+function drawBar() {
+  $('bar').replaceChildren(...[...ORDER, 'mix'].map((s, i) => {
+    const b = document.createElement('button'), m = s === 'mix', d = m ? { name: 'Mix', icon: '🧪' } : SPELLS[s], got = m ? S.learned.length > 1 : S.learned.includes(s);
+    b.className = 'sp panel' + (got ? '' : ' locked') + (m ? (mixing ? ' mixing' : '') : mixing ? (mixing.includes(s) ? ' mixing' : '') : active.includes(s) ? ' on' : '');
+    b.innerHTML = `<i>${m ? 'Q' : i + 1}</i>${got ? d.icon : '🔒'}<small>${d.name}</small>`; b.onclick = () => m ? toggleMix() : selectSpell(s); return b; }));
+  const k = mixKey(active);
+  $('active').textContent = mixing ? `Pick ${2 - mixing.length} spell${mixing.length ? '' : 's'} to mix` : active.length > 1 ? (S.found.includes(k) ? `${MIXES[k][1]} ${MIXES[k][0]}` : '❓ New mix! Cast it to find out') : `${SPELLS[active[0]].icon} ${SPELLS[active[0]].name}`;
+}
+function openBook() {
+  if (!playing || dlg) return; const b = $('book'); if (b.style.display === 'flex') { b.style.display = 'none'; return; }
+  const row = (a, c) => `<div class="row"><b>${a}</b><span>${c}</span></div>`;
+  $('bookIn').innerHTML = `<h2>Fin's Spellbook</h2>${S.quests} quests finished · ${S.stars} ⭐ · ${rankName()}<h3>Spells</h3>` +
+    ORDER.map(s => S.learned.includes(s) ? row(SPELLS[s].icon + ' ' + SPELLS[s].name, SPELLS[s].tip) : row('🔒 ' + SPELLS[s].name, `Class opens at ${SPELLS[s].stars} ⭐`)).join('') +
+    `<h3>Mixes (${S.found.length} of 10)</h3>` + Object.entries(MIXES).map(([k, m]) => S.found.includes(k) ? row(m[1] + ' ' + m[0], k.split('+').map(s => SPELLS[s].name).join(' + ')) : row('❓ ???', 'Not discovered yet')).join('') + `<h3>Controls</h3>${help()}`;
+  b.style.display = 'flex'; for (const k in keys) keys[k] = false;
+}
+const touch = matchMedia('(pointer: coarse)').matches; if (touch) document.body.classList.add('touch');
+const help = () => touch ? 'Left circle: move · Drag the screen: look around · 🪄 cast · 🧪 mix two spells' : '<b>WASD / arrows</b> move · <b>drag mouse</b> look · <b>click or F</b> cast · <b>Space</b> jump · <b>Shift</b> run<br><b>E</b> talk · <b>1–5</b> choose a spell · <b>Q</b> mix two spells · <b>B</b> spellbook · <b>M</b> sound';
+$('keys').innerHTML = help(); if (S.met) $('bPlay').textContent = 'Keep playing';
+$('bPlay').onclick = () => {
+  if (playing) return;
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  playing = true; $('title').style.display = 'none'; $('hud').classList.remove('off'); drawBar(); toast(S.met ? 'Welcome back, Fin!' : 'Say hello to Professor Maple!');
+};
+const mute = () => { S.mute = !S.mute; save(); $('bSound').textContent = S.mute ? '🔇' : '🔊'; };
+$('bSound').textContent = S.mute ? '🔇' : '🔊'; $('bSound').onclick = mute; $('bBook').onclick = openBook; $('bClose').onclick = openBook;
+$('prompt').onclick = () => { if (near && !paused()) talkTo(near); };
+$('tCast').onpointerdown = cast; $('tJump').onpointerdown = jump;
+function jump() { if (!paused() && !P.air) { P.vy = 8.4; P.air = true; sfx.jump(); } }
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.code; if (/^(Arrow|Space|Tab)/.test(k)) e.preventDefault(); if (e.repeat) return;
+  if (!playing) { if (k === 'Enter' || k === 'Space') $('bPlay').click(); return; }
+  if (dlg) { e.preventDefault(); if (k === 'KeyE' || k === 'Enter' || k === 'Space') choose(0); else if (/^Digit/.test(k)) choose(+k[5] - 1); return; }
+  if (k === 'KeyB' || (k === 'Escape' && $('book').style.display === 'flex')) return openBook(); if (k === 'KeyM') return mute();
+  if (paused()) return;
+  keys[k] = true;
+  if (k === 'Space') jump(); if (k === 'KeyF') cast(); if (k === 'KeyQ') toggleMix(); if (k === 'KeyE' && near) talkTo(near);
+  if (/^Digit[1-5]$/.test(k)) selectSpell(ORDER[+k[5] - 1]);
+});
+addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+let look = null;
+cv.addEventListener('pointerdown', e => { if (look) return; look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (!look || e.pointerId !== look.id) return; const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY; look.moved += Math.abs(dx) + Math.abs(dy); yaw -= dx * .006; pitch = clamp(pitch + dy * .004, .05, 1.1); });
+const endLook = e => { if (!look || e.pointerId !== look.id) return; if (e.type === 'pointerup' && look.moved < 7 && !touch) cast(); look = null; };
+cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', endLook);
+{
+  const st = $('stick'); st.style.pointerEvents = 'auto'; let id = null;
+  const mv = e => { if (e.pointerId !== id) return; const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - 60) / 45, y = (e.clientY - r.top - 60) / 45; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = -y; $('knob').style.transform = `translate(${x * 35}px,${y * 35}px)`; };
+  const up = e => { if (e.pointerId === id) { id = null; joy.x = joy.y = 0; $('knob').style.transform = ''; } };
+  st.addEventListener('pointerdown', e => { id = e.pointerId; st.setPointerCapture(id); mv(e); }); st.addEventListener('pointermove', mv); st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+}
+function goal() {
+  if (!quest) return S.met && !(nextClass() || (!S.won && S.stars >= BOSS_STARS)) ? null : PEOPLE[0];
+  if (quest.stage === 'return') return quest.giver; if (quest.type === 'deliver') return quest.to; if (boss) return boss.pos;
+  const list = [...pickups, ...targets.filter(t => !t.done), ...(quest.type === 'monsters' ? enemies : [])].map(o => o.pos);
+  return list.sort((a, b) => dist(a, P.pos) - dist(b, P.pos))[0] || PLACES[quest.place];
+}
+const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+function drawHud(g) {
+  set('hearts', '❤️'.repeat(P.hp) + '🤍'.repeat(5 - P.hp)); $('mana').style.width = P.mana + '%'; set('rank', `${S.stars} ⭐ ${rankName()}`);
+  const c = ORDER.find(s => !S.learned.includes(s));
+  set('next', c ? (S.stars >= SPELLS[c].stars ? `${SPELLS[c].name} class is ready!` : `${SPELLS[c].name} class at ${SPELLS[c].stars} ⭐`) : S.won ? 'The island is safe' : S.stars >= BOSS_STARS ? 'See Professor Maple' : `The Hush: ${BOSS_STARS} ⭐`);
+  if (quest) {
+    set('qTitle', quest.title); set('qText', quest.stage === 'return' ? `Go back to ${quest.giver.name}` : quest.need > 1 ? `${quest.got} of ${quest.need} ${quest.todo}` : pickups.length && quest.type === 'find' ? `Pick up the ${quest.item}` : quest.todo);
+  } else { set('qTitle', g ? 'See Professor Maple' : 'Find a new quest'); set('qText', g ? (S.met ? 'Something is waiting for you' : 'The professor is by the big door') : 'Talk to anyone with a !'); }
+  set('qWhere', g ? `🦊 ${Math.round(dist(g, P.pos))} steps away` : '');
+  $('bossBox').hidden = !(boss && boss.awake); if (boss) { set('bossTxt', `The Hush · use ${SPELLS[boss.weak].icon} ${SPELLS[boss.weak].name}`); $('bossHp').style.width = boss.hp / boss.max * 100 + '%'; }
+  $('prompt').hidden = !near; if (near) set('prompt', `${touch ? '💬' : 'E:'} Talk to ${near.name}`);
+}
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+let last = performance.now(), T = 0; const camP = V(0, 8, 18);
+function update(dt) {
+  T += dt; clouds.rotation.y += dt * .004;
+  if (!paused()) {
+    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, my = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y;
+    const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
+    const sp = keys.ShiftLeft || keys.ShiftRight || touch ? 10.5 : 7, sn = Math.sin(yaw), cs = Math.cos(yaw), dx = -sn * my + cs * mx, dz = -cs * my - sn * mx;
+    if (l > .1) {
+      const ox = P.pos.x, oz = P.pos.z; P.pos.x += dx * sp * dt; P.pos.z += dz * sp * dt; if (ground(P.pos.x, P.pos.z) < .35) { P.pos.x = ox; P.pos.z = oz; }
+      if (P.castT <= 0) P.face = Math.atan2(dx, dz); P.walk += dt * sp * 1.5; if (!look) yaw -= mx * dt * .9;
+    }
+    collide(P.pos, .4);
+    const gy = ground(P.pos.x, P.pos.z); if (P.air) { P.vy -= 21 * dt; P.pos.y += P.vy * dt; if (P.pos.y <= gy) { P.pos.y = gy; P.air = false; } } else P.pos.y = gy;
+    fin.moving = l > .1; P.castT -= dt; P.hurt -= dt; P.mana = Math.min(100, P.mana + dt * 14); P.rest += dt; if (P.rest > 7 && P.hp < 5) { P.hp++; P.rest = 3; }
+    stepFoes(dt);
+    for (const s of [...shots]) {
+      if (s.best && !s.best.dead) s.dir.set(s.best.pos.x - s.g.position.x, s.best.pos.y + (s.best.tall || 1) - s.g.position.y, s.best.pos.z - s.g.position.z).normalize();
+      s.g.position.addScaledVector(s.dir, 27 * dt); s.g.rotation.z += dt * 12; s.life -= dt; puff(s.g.position.x, s.g.position.y, s.g.position.z, TINT[pick(s.els)], .6, .8, .4);
+      const hit = [...enemies, ...targets.filter(t => !t.done), ...(boss ? [boss] : [])].find(t => dist(t.pos, s.g.position) < (t.tall ? 2.6 : 1.1) && Math.abs(t.pos.y + (t.tall || 1) - s.g.position.y) < 3);
+      if (hit || s.life <= 0) { scene.remove(s.g); shots = shots.filter(x => x !== s); if (hit) boom(s, hit); }
+    }
+    for (const p of [...pickups]) if (dist(p.pos, P.pos) < 1.4) { scene.remove(p.g); pickups = pickups.filter(x => x !== p); burst(p.pos, 0xffe14d, 16); progress(); }
+    near = PEOPLE.find(n => dist(n, P.pos) < 3.2) || null;
+    if ((noteT -= dt) < 0) { noteT = pick([.45, .45, .9, 1.35]); const f = pick(SCALE); tone(f, 1.3, 'sine', .028); if (Math.random() < .25) tone(f / 2, 2.2, 'triangle', .025); }
+  } else fin.moving = false;
+  // animation
+  fin.rotation.y += Math.atan2(Math.sin(P.face - fin.rotation.y), Math.cos(P.face - fin.rotation.y)) * Math.min(1, dt * 13);
+  const sw = fin.moving ? Math.sin(P.walk) * .75 : 0; fin.legL.rotation.x = sw; fin.legR.rotation.x = -sw; fin.armL.rotation.x = -sw; fin.armR.rotation.x = P.castT > 0 ? -1.6 : sw; fin.tail.rotation.x = fin.moving ? .7 + Math.sin(T * 12) * .12 : .15;
+  fin.visible = !(P.hurt > 0 && Math.sin(T * 30) > .3); fin.tip.material = glow(TINT[active[0]]);
+  PEOPLE.forEach((n, i) => {
+    n.g.armR.rotation.x = Math.sin(T * 1.6 + i) * .12; const d = dist(n, P.pos); n.g.rotation.y = d < 9 ? Math.atan2(P.pos.x - n.x, P.pos.z - n.z) : i;
+    n.ask.visible = !!quest && ((quest.stage === 'return' && quest.giver === n) || quest.to === n); n.bang.visible = !quest && (S.met || !i); n.bang.position.y += Math.sin(T * 4) * .002;
+  });
+  for (const p of pickups) { p.g.children[0].rotation.y = T * 2; p.g.children[0].position.y = 1 + Math.sin(T * 3) * .15; }
+  for (const t of targets) if (t.spin) t.spin.rotation.z = T * 3;
+  const g = goal(), a = g ? Math.atan2(g.x - P.pos.x, g.z - P.pos.z) : fin.rotation.y + 2, fd = g ? Math.min(2.4, dist(g, P.pos)) : 1.3;
+  fox.position.lerp(V(P.pos.x + Math.sin(a) * fd, P.pos.y + 1.5 + Math.sin(T * 3) * .15, P.pos.z + Math.cos(a) * fd), Math.min(1, dt * 5)); fox.rotation.y = a; fox.tail.rotation.y = Math.sin(T * 6) * .4;
+  if (playing && Math.random() < dt * 9) puff(fox.position.x, fox.position.y, fox.position.z, 0xffe9b0, .3, .3, .5);
+  beam.visible = !!g && playing && dist(g, P.pos) > 6; if (g) beam.position.set(g.x, 22, g.z);
+  parts.forEach((p, i) => { let s = 0; if (p.life > 0) { p.life -= dt; p.v.y -= 9 * dt; p.p.addScaledVector(p.v, dt); s = Math.max(0, p.life / p.max) * 1.5; } pMesh.setMatrixAt(i, tmpM.compose(p.p, Q0, V(s, s, s))); }); pMesh.instanceMatrix.needsUpdate = true;
+  // camera
+  if (!playing) { const t = T * .06; camera.position.set(Math.sin(t) * 26, 13, Math.cos(t) * 26 + 2); camera.lookAt(0, 9, -5); }
+  else {
+    const o = V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)), h = V(P.pos.x, P.pos.y + 1.9, P.pos.z); let D = 8.5;
+    for (let d = 1; d <= 8.5; d += .5) { const x = h.x + o.x * d, y = h.y + o.y * d, z = h.z + o.z * d; if (solids.some(s => s.h && y < 3 + s.h && (s.w ? Math.abs(x - s.x) < s.w + .4 && Math.abs(z - s.z) < s.d + .4 : Math.hypot(x - s.x, z - s.z) < s.r + .4))) { D = Math.max(1.5, d - .5); break; } }
+    const w = h.clone().addScaledVector(o, D); w.y = Math.max(w.y, ground(w.x, w.z) + .6); camP.lerp(w, Math.min(1, dt * 10)); camera.position.copy(camP); camera.lookAt(h);
+  }
+  sun.position.set(P.pos.x + 22, P.pos.y + 42, P.pos.z + 24); sun.target.position.copy(P.pos);
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
+  if (playing) drawHud(g);
+}
+function frame(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; update(dt); renderer.render(scene, camera); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
