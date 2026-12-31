@@ -19,6 +19,7 @@ home screen, where it gets its own app icon.
 
 | | |
 |---|---|
+| 🏀 Hoop Shot | [Play](https://cmadisons.github.io/arcade/hoop-shot/) |
 | 🎮 All Minigames | [Play](https://cmadisons.github.io/minigames/) |
 | 🏝️ Sky Blocks | [Play](https://cmadisons.github.io/minigames/skyblocks.html) |
 | 👻 Pacman | [Play](https://cmadisons.github.io/minigames/pacman.html) |
